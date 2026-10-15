@@ -1,0 +1,22 @@
+{
+  "exp_ids": [
+    "801",
+    "809"
+  ],
+  "fields": [
+    "CLCT",
+    "CLCL"
+  ],
+  "stages": [
+    "lff"
+  ],
+  "diff_mode": "vs_first",
+  "date_start": "2025-10-04 01",
+  "date_end": "2025-10-10 00",
+  "cycle_stride": 1,
+  "domain": null,
+  "domain_label": "full domain",
+  "run_tag": "",
+  "dpi": 110,
+  "base_dir": "/store_new/mch/msopr/jdelbeke/ICON_TST/{exp}"
+}

@@ -1,0 +1,79 @@
+### cell 2
+======================================================================
+635 soundings classified
+  all launches                  635  (100.0%)
+  inversion (dT > 0 K)          253  (39.8%)
+  strong inversion (dT > 1 K)   152  (23.9%)
+  no inversion                  382  (60.2%)
+  strong is a SUBSET of inversion - the rows are nested, not independent samples
+  mean surface pressure 959 hPa; 500 m above ground is near 901 hPa
+
+======================================================================
+### cell 3
+======================================================================
+625 launches with a complete TEMP + SYNOP pair (10 of the classified soundings dropped)
+  all launches                  625
+  inversion (dT > 0 K)          250
+  strong inversion (dT > 1 K)   150
+  no inversion                  375
+
+======================================================================
+### cell 4
+======================================================================
+<cell 4>:8: RuntimeWarning: Mean of empty slice
+<cell 4>:8: RuntimeWarning: Mean of empty slice
+below these, a correlation is indistinguishable from zero (95%)
+variable          regime                        launches   N_eff   across time  across members
+temperature       all launches                       625   146.6         0.162           0.027
+temperature       inversion (dT > 0 K)               250    68.9         0.237           0.039
+temperature       strong inversion (dT > 1 K)        150    43.7         0.298           0.049
+temperature       no inversion                       375    71.4         0.233           0.038
+relative humidity all launches                       625   282.9         0.117           0.019
+relative humidity inversion (dT > 0 K)               250   142.5         0.164           0.027
+relative humidity strong inversion (dT > 1 K)        150    77.5         0.223           0.037
+relative humidity no inversion                       375   146.1         0.162           0.027
+N_eff is below the launch count because consecutive soundings share weather;
+the across-member threshold is far tighter because each launch supplies 40 members.
+
+variable          regime                      curve                                          900     850     800     700     500
+temperature       all launches                observed, across launches (time)            +0.777  +0.638  +0.571  +0.527  +0.454
+temperature       all launches                model deterministic FG, across launches (time)  +0.864  +0.721  +0.644  +0.577  +0.487
+temperature       all launches                model ensemble, across 40 members           +0.580  +0.284  +0.165  +0.022  +0.020
+
+temperature       inversion (dT > 0 K)        observed, across launches (time)            +0.744  +0.633  +0.560  +0.485  +0.451
+temperature       inversion (dT > 0 K)        model deterministic FG, across launches (time)  +0.856  +0.731  +0.654  +0.557  +0.496
+temperature       inversion (dT > 0 K)        model ensemble, across 40 members           +0.407  +0.199  +0.090  -0.024  -0.002
+
+temperature       strong inversion (dT > 1 K) observed, across launches (time)            +0.848  +0.752  +0.688  +0.578  +0.535
+temperature       strong inversion (dT > 1 K) model deterministic FG, across launches (time)  +0.912  +0.818  +0.760  +0.646  +0.556
+temperature       strong inversion (dT > 1 K) model ensemble, across 40 members           +0.379  +0.187  +0.086  -0.015  -0.002
+
+temperature       no inversion                observed, across launches (time)            +0.810  +0.647  +0.581  +0.553  +0.460
+temperature       no inversion                model deterministic FG, across launches (time)  +0.879  +0.719  +0.640  +0.588  +0.483
+temperature       no inversion                model ensemble, across 40 members           +0.672  +0.338  +0.215  +0.052  +0.034
+
+relative humidity all launches                observed, across launches (time)            +0.371  +0.186  +0.131  +0.220  +0.210
+relative humidity all launches                model deterministic FG, across launches (time)  +0.547  +0.196  +0.155  +0.140  +0.170
+relative humidity all launches                model ensemble, across 40 members           +0.502  +0.183  +0.090  +0.042  +0.005
+
+relative humidity inversion (dT > 0 K)        observed, across launches (time)            +0.325  +0.099  +0.063  +0.010  +0.029
+relative humidity inversion (dT > 0 K)        model deterministic FG, across launches (time)  +0.537  +0.233  +0.147  +0.013  +0.079
+relative humidity inversion (dT > 0 K)        model ensemble, across 40 members           +0.465  +0.156  +0.052  +0.010  -0.009
+
+relative humidity strong inversion (dT > 1 K) observed, across launches (time)            +0.464  +0.215  +0.113  +0.028  -0.024
+relative humidity strong inversion (dT > 1 K) model deterministic FG, across launches (time)  +0.629  +0.358  +0.239  +0.037  +0.042
+relative humidity strong inversion (dT > 1 K) model ensemble, across 40 members           +0.514  +0.191  +0.068  +0.016  -0.010
+
+relative humidity no inversion                observed, across launches (time)            +0.397  +0.228  +0.168  +0.329  +0.298
+relative humidity no inversion                model deterministic FG, across launches (time)  +0.558  +0.176  +0.159  +0.207  +0.218
+relative humidity no inversion                model ensemble, across 40 members           +0.526  +0.201  +0.115  +0.063  +0.014
+
+obs and det are the SAME statistic on different data - a gap between them is a model
+error. ens is a DIFFERENT statistic on the model's own data - the gap to the other two
+is what the statistic itself does, not a model error.
+
+======================================================================
+### cell 5
+======================================================================
+
+TEMP SMOKE OK, 1 figures

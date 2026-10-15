@@ -1,0 +1,49 @@
+### cell 3
+======================================================================
+625 launches with a complete TEMP + SYNOP pair (10 of the classified soundings dropped)
+  low-level inversion       250
+  no low-level inversion    375
+
+======================================================================
+### cell 4
+======================================================================
+<cell 4>:10: RuntimeWarning: Mean of empty slice
+<cell 4>:20: RuntimeWarning: Mean of empty slice
+control, temperature: corr(2 m departure, sonde lowest-level departure) = +0.576  (must be strongly positive)
+control, relative humidity: corr(2 m departure, sonde lowest-level departure) = +0.566  (must be strongly positive)
+
+departure-space comparison: observed against what the ensemble predicts
+variable          regime                  curve                           r(sfc)    e-folds at
+temperature       all launches            observed (measured)              0.093       910 hPa
+temperature       all launches            model, across members            0.852       850 hPa
+temperature       all launches            predicted departure corr         0.107       860 hPa
+
+temperature       low-level inversion     observed (measured)             -0.245       950 hPa
+temperature       low-level inversion     model, across members            0.698       860 hPa
+temperature       low-level inversion     predicted departure corr         0.078       870 hPa
+
+temperature       no low-level inversion  observed (measured)              0.392       910 hPa
+temperature       no low-level inversion  model, across members            0.911       840 hPa
+temperature       no low-level inversion  predicted departure corr         0.127       860 hPa
+
+relative humidity all launches            observed (measured)              0.313       900 hPa
+relative humidity all launches            model, across members            0.814       870 hPa
+relative humidity all launches            predicted departure corr         0.066       860 hPa
+
+relative humidity low-level inversion     observed (measured)              0.150       890 hPa
+relative humidity low-level inversion     model, across members            0.753       870 hPa
+relative humidity low-level inversion     predicted departure corr         0.069       870 hPa
+
+relative humidity no low-level inversion  observed (measured)              0.456       900 hPa
+relative humidity no low-level inversion  model, across members            0.847       870 hPa
+relative humidity no low-level inversion  predicted departure corr         0.064       850 hPa
+
+predicted = HBH_cross / sqrt((HBH+R)_2m (HBH+R)_z): the ensemble deflated by the
+assigned observation error, so it can be compared with the measured departures
+directly. No division by B anywhere.
+
+======================================================================
+### cell 5
+======================================================================
+
+TEMP SMOKE OK, 1 figures
