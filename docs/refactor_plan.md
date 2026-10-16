@@ -76,6 +76,27 @@ at a *copy* of `regrid_weights_icon_nwcsaf.npz`; six notebooks depend on the ori
 Reproductions run so far, for the record. Each is "run the surviving code, compare its numbers
 against the superseded code's outputs".
 
+**Step 2, soundings** (2026-10-16). Both notebooks extracted to flat scripts and run headless
+on the login-node python3, before and after the rewiring, comparing the table each builds:
+
+| notebook | table | rows | result |
+|---|---|---|---|
+| `inversion_timeseries` | `ts` | 185 | CSV byte-identical; all 5 numeric columns `max abs diff 0`, NaN patterns match |
+| `inversion_finder` | `results` | 640 | CSV byte-identical; all 6 numeric columns `max abs diff 0`; full stdout report (top-25 tables, best-window search) identical |
+
+Separately, all four `find_inversion_layers` variants were run over 640 real Payerne profiles
+and agreed on `(deltaT, surface_based)` for every one.
+
+Two notes for whoever runs the next step:
+
+- `drift_scan.py` reporting DRIFT means *the AST differs*, which over-reports stylistic forms.
+  `inversion_finder` and `inversion_timeseries` were flagged as separate variants only because
+  one writes `layers = []; i = 0` and the other `layers, i = [], 0`. Always settle it with a
+  behavioural comparison before concluding anything has actually diverged.
+- A flattened notebook needs `display` and `get_ipython` shims, or it dies on the first cell
+  that calls them -- after the expensive part has already run. Inject the table dump directly
+  after the table is built, not at the end of the script.
+
 **Step 1, movero tables** (2026-10-16). `movero_score_deviation_tables.ipynb` with
 `WD = /scratch/mch/jdelbeke/movero/wd/2025_kenda_801_802_803_804_805`, extracted to a flat
 script and run headless on the login-node python3 (this family needs only pandas/numpy/
@@ -157,4 +178,5 @@ One entry per resolved drift. `PROPOSED` means awaiting Julien; `AGREED` means m
 | 1 | `version_dir` (movero) | hardcoded `FG-det_ch` vs discovered `MODEL_STEM` | adopt discovered | none — `MODEL_STEM` resolves to `FG-det_ch` for these runs | AGREED |
 | 2 | `check_sample_sizes` (movero) | verbose print + `return n` vs compact print | adopt compact; return value is unused at both call sites | none — print formatting only | AGREED |
 | 3 | `movero_score_deviation_tables_801_ref.ipynb` | whole notebook | deleted; the auto-discovering notebook is a strict superset. `PARAMS_WANTED` is character-identical to the old hardcoded `PARAMS`, and `discover()` filters it to what is on disk. Reproduce with `WD = .../2025_kenda_801_802_803_804_805` | **none, verified**: all six CSVs reproduce at `max abs diff = 0`, including the bootstrap significance tables | AGREED |
+| 5 | `find_inversion_layers` | 4 variants over 5 notebooks: DataFrame vs array input, and three different sets of returned keys | unify on the array form returning the union of keys (`mean_gradient` is load-bearing — `inversion_finder` writes `surface_gradient`/`elevated_gradient` from it). Thresholds stay in each notebook and are passed explicitly; `MISSING_VALUE`/`TERMIN_FMT` move into the module as DWH facts | **none, verified**: all four agree on 640 real profiles; both notebooks' tables reproduce byte-identically | AGREED |
 | 4 | `field_compare_frames` RNG seed | `hash((stage, field))` is salted per process by `PYTHONHASHSEED` | replaced with `zlib.crc32`, commit `ca43011`..`HEAD` | the notebook could not reproduce its own output before; now it can. Subsample draws change once, on the next run, and the panel colour limits with them — the underlying fields do not | AGREED |
