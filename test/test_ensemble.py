@@ -149,16 +149,19 @@ def test_localisation_weight_decays_from_the_observation():
 
 
 def test_thermo_round_trip():
-    """RH at saturation is 100%, and temperature_from_native inverts to the input."""
+    """RH at saturation is 1.0 (a fraction, not a percentage), and T/p invert consistently."""
     t, p = 280.0, 90000.0
-    assert np.isclose(relative_humidity(t, p, saturation_qv(t, p)), 100.0)
+    assert np.isclose(relative_humidity(t, p, saturation_qv(t, p)), 1.0), \
+        "relative_humidity must return a FRACTION: FG_ensemble_correlation compares it " \
+        "directly against RH2M in the feedback file, which is a fraction"
+    assert relative_humidity(t, p, 0.5 * saturation_qv(t, p)) < 1.0
     assert saturation_qv(300.0, p) > saturation_qv(280.0, p), "warmer air holds more"
     theta_v, den, qv = 300.0, 1.1, 0.005
     t_out, p_out = temperature_from_native(theta_v, den, qv)
     assert 200.0 < t_out < 330.0 and 1e4 < p_out < 1.1e5, (t_out, p_out)
     assert np.isclose(p_out / (den * 287.06 * t_out * (1 + 0.608 * qv)), 1.0, rtol=1e-6), \
         "must satisfy the ideal gas law with virtual temperature"
-    print(f"  thermo: RH at saturation 100%, T={t_out:.1f} K p={p_out/100:.1f} hPa consistent")
+    print(f"  thermo: RH at saturation 1.0 (fraction), T={t_out:.1f} K p={p_out/100:.1f} hPa consistent")
 
 
 def main():

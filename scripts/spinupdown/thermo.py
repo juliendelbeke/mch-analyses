@@ -14,8 +14,19 @@ def saturation_qv(t_k, p_pa):
 
 
 def relative_humidity(t_k, p_pa, qv):
-    """RH [%] from temperature [K], pressure [Pa] and specific humidity [kg/kg]."""
-    return 100.0 * np.asarray(qv, float) / saturation_qv(t_k, p_pa)
+    """RH as a FRACTION over water, from temperature [K], pressure [Pa] and qv [kg/kg].
+
+    A fraction, not a percentage, because that is the convention of the one definition this
+    replaces -- FG_ensemble_correlation's, which matches RH2M in the feedback files and is
+    compared directly against it.
+
+    The project does use both conventions. CLCT_spindown_decomposition and the
+    clc_section_frames notebooks compute `100.0 * qv / saturation_qv(...)` inline, for fields
+    labelled "%", and legacy/ramanlidar_profile_frames uses percent via vapour pressure
+    instead. Those move in step 4 and multiply by 100 at the call site, where the unit is
+    visible, rather than this function guessing which caller wants which.
+    """
+    return np.asarray(qv, float) / saturation_qv(t_k, p_pa)
 
 
 def temperature_from_native(theta_v, den, qv):
