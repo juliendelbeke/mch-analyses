@@ -71,6 +71,26 @@ at a *copy* of `regrid_weights_icon_nwcsaf.npz`; six notebooks depend on the ori
 - Never point a new run at an existing output directory: `savefig` truncates in place, so a
   hardlink snapshot is no protection. New runs get a new `OUT_DIR` under `$SCRATCH`.
 
+## Verification record
+
+Reproductions run so far, for the record. Each is "run the surviving code, compare its numbers
+against the superseded code's outputs".
+
+**Step 1, movero tables** (2026-10-16). `movero_score_deviation_tables.ipynb` with
+`WD = /scratch/mch/jdelbeke/movero/wd/2025_kenda_801_802_803_804_805`, extracted to a flat
+script and run headless on the login-node python3 (this family needs only pandas/numpy/
+matplotlib — no uenv), compared against the outputs `_801_ref` left in `scripts/figures/`:
+
+| output | domain | result |
+|---|---|---|
+| `movero_deviation` | ch, sp | max abs diff `0.000e+00` |
+| `movero_bias_me` | ch, sp | max abs diff `0.000e+00` |
+| `movero_significant` | ch, sp | identical (string table, bootstrap seeded `20251004`) |
+
+`movero_relative_bias_{ch,sp}.csv` exists in `scripts/figures/` but is written by **neither**
+notebook — grep finds zero hits in both, and the files predate the others. Orphaned output from
+a code path that no longer exists; safe to delete with the rest of the stale figures.
+
 ## Order of work
 
 Smallest blast radius first, so the workflow is learned on a cheap case.
@@ -134,7 +154,7 @@ One entry per resolved drift. `PROPOSED` means awaiting Julien; `AGREED` means m
 
 | # | function / item | variants | resolution | numeric impact | status |
 |---|---|---|---|---|---|
-| 1 | `version_dir` (movero) | hardcoded `FG-det_ch` vs discovered `MODEL_STEM` | adopt discovered | none — `MODEL_STEM` resolves to `FG-det_ch` for these runs | PROPOSED |
-| 2 | `check_sample_sizes` (movero) | verbose print + `return n` vs compact print | adopt compact; return value is unused at both call sites | none — print formatting only | PROPOSED |
-| 3 | `movero_score_deviation_tables_801_ref.ipynb` | whole notebook | delete; the auto-discovering notebook is a strict superset. `PARAMS_WANTED` is character-identical to the old hardcoded `PARAMS`, and `discover()` filters it to what is on disk. Reproduce by setting `WD` to `2025_kenda_801_802_803_804_805` | none expected — to be confirmed against the existing `figures/movero_deviation_{ch,sp}.csv` | PROPOSED |
+| 1 | `version_dir` (movero) | hardcoded `FG-det_ch` vs discovered `MODEL_STEM` | adopt discovered | none — `MODEL_STEM` resolves to `FG-det_ch` for these runs | AGREED |
+| 2 | `check_sample_sizes` (movero) | verbose print + `return n` vs compact print | adopt compact; return value is unused at both call sites | none — print formatting only | AGREED |
+| 3 | `movero_score_deviation_tables_801_ref.ipynb` | whole notebook | deleted; the auto-discovering notebook is a strict superset. `PARAMS_WANTED` is character-identical to the old hardcoded `PARAMS`, and `discover()` filters it to what is on disk. Reproduce with `WD = .../2025_kenda_801_802_803_804_805` | **none, verified**: all six CSVs reproduce at `max abs diff = 0`, including the bootstrap significance tables | AGREED |
 | 4 | `field_compare_frames` RNG seed | `hash((stage, field))` is salted per process by `PYTHONHASHSEED` | replaced with `zlib.crc32`, commit `ca43011`..`HEAD` | the notebook could not reproduce its own output before; now it can. Subsample draws change once, on the next run, and the panel colour limits with them — the underlying fields do not | AGREED |
