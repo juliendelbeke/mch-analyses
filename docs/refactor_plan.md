@@ -1,0 +1,140 @@
+# Restructuring `scripts/`
+
+Working document for the consolidation of the notebooks into a shared package plus a smaller
+set of parameterised entry points. Written so the work can be picked up cold after a gap:
+the state of play is the branch, plus the decisions log at the bottom of this file.
+
+## Why
+
+`scripts/` holds 21 notebooks that grew by copy-paste. `scripts/tools/drift_scan.py` measures
+the result:
+
+```
+38 functions with drift, 46 identical, 240 duplicate definitions in total
+```
+
+Two separate problems come out of that:
+
+1. **Maintenance.** Changing how a cloud mask is parallax-corrected means editing five
+   notebooks, and in practice that has not happened.
+2. **Silent divergence.** The copies no longer agree. `parallax_correct` in
+   `CLCT_continuous_comparison` carries a fix its sibling in `CLCT_threshold_corrected` does
+   not, documented in its own comment and measured at 0.03% of cells. Nothing flagged this;
+   it was found by diffing the copies.
+
+Problem 2 is the reason this is worth doing. The copies are *already* diverging silently, and
+a shared module is what makes that impossible in future.
+
+## Goal
+
+- One place per concept: `scripts/spinupdown/` holds the shared helpers, notebooks import them.
+- Experiments, dates, fields and domains become parameters rather than forked notebooks, so
+  `_801_802` / `_801_805` / `_809` variants collapse.
+- `scripts/tools/drift_scan.py` reports zero when the work is done.
+
+`field_compare_frames.ipynb` is the template to copy: it already takes `EXP_IDS` / `FIELDS` /
+`STAGES` / `DIFF_MODE`, writes to a per-run output folder, and records `run_config.json`
+beside the frames.
+
+## What "verified" means here
+
+Not byte-identical output. Pixel and seed noise is irrelevant; what must not happen is a
+notebook quietly changing *what it computes*. Three levels, cheapest first:
+
+1. **Golden fixtures** — the shared helpers are deterministic pure functions. Pin a small real
+   input per function under `tests/fixtures/`, assert the output. Runs in seconds, no `/store`
+   access, so it can run after every edit. Most of the protection lives here.
+2. **Fingerprints** — each notebook writes `runs/<tag>/fingerprint.json`: 10-30 summary scalars
+   (`tau_star`, POD/POFD on the eval set, domain-mean bias, `n_valid_cells`, `n_scenes_used`,
+   frame count, the cache `SIG` string). Compare those, not figures. JSON is small and
+   committable, unlike the figures — `.gitignore` excludes `*.png` and `*.csv`, so git history
+   becomes the record of which commit moved which number.
+3. **Figures** — eyeballed at the end of a family, never the primary check.
+
+Tolerances: exact for counts, shapes, indices, file lists and `SIG` strings; `rtol=1e-12` for
+deterministic float paths; for bootstrap quantities compare CI *width* to a few percent rather
+than values.
+
+Cache note: the `.npz` caches are keyed by a `SIG` string built from config. Asserting `SIG` is
+unchanged is itself a cheap test, and protects against an accidental invalidation —
+`CLCT_tau_conditions` re-reads ~4.9 TB off `/store` if its cache misses. Point refactored code
+at a *copy* of `regrid_weights_icon_nwcsaf.npz`; six notebooks depend on the original.
+
+## Rules
+
+- **Never change behaviour and structure in the same commit.** Extract verbatim, verify, commit.
+  Then resolve drift, verify, commit. Then merge notebooks, verify, commit.
+- **One notebook at a time** when swapping a cell for an import, even within a family.
+- **Every drift resolution gets a line in the decisions log below** before it is merged.
+- **Behavioural decisions are Julien's**, not the refactorer's. Which variant of
+  `parallax_correct` is correct is a question about published results, not about code.
+- Never point a new run at an existing output directory: `savefig` truncates in place, so a
+  hardlink snapshot is no protection. New runs get a new `OUT_DIR` under `$SCRATCH`.
+
+## Order of work
+
+Smallest blast radius first, so the workflow is learned on a cheap case.
+
+| # | family | notebooks | why this position |
+|---|---|---|---|
+| 0 | determinism fix | `field_compare_frames` | pre-existing bug, 2 lines, must not be confused with refactor fallout |
+| 1 | movero tables | `movero_score_deviation_tables` + `_801_ref` | reads small `.dat` files, runs in seconds, no `/store`; 10 of 12 shared functions already identical |
+| 2 | soundings | `inversion_finder` + `inversion_timeseries` | small, pure, drift is cosmetic |
+| 3 | ensemble correlation | `FG_ensemble_correlation` + `_TEMP` + `_allhours` | moderate; `/store` reads, but a cheap station/date subset exists |
+| 4 | sections and frames | `CLCT_spindown_decomposition`, `clc_section_frames` + `_801_805`, `field_compare_frames` | shared GRIB index layer; `field_compare_frames` is already the target shape |
+| 5 | NWCSAF / CLCT | `CLCT_binary_verification`, `_threshold_corrected`, `_continuous_comparison`, `_contingency_frames`, `_tau_seasonal`, `_tau_conditions`, `ICON_to_NWCSAF` | last by a wide margin: most copies, worst drift, the `parallax_correct` fix, the `CT_SEMITRANSP` discrepancy, and the expensive cache |
+
+Target module layout:
+
+```
+scripts/spinupdown/
+    regrid.py      build_weights, remap, read_icon_cells, triangle_polygons, check_partition_of_unity
+    nwcsaf.py      nwcsaf_file, read_nwcsaf, match_slot, parallax_correct, geos_y_angle, decode_flags
+    gribindex.py   build_index, load_index, grid_lonlat, field/profile readers, nearest_cells, transect_points
+    movero.py      read_total_scores, read_time_scores, read_movero_time_scores, bootstrap_ci, significance
+    soundings.py   read_sounding, parse_termin, load_profiles, find_inversion_layers, surface_inversion_dt
+    thermo.py      saturation_qv, temperature_from_native, relative_humidity, gaspari_cohn, localisation_*
+    plotting.py    sym_limit, draw_bias_panel, add_borders, colour conventions
+scripts/tools/
+    drift_scan.py  duplicate/divergence report (committed)
+    verify.py      fixture + fingerprint comparison (to be written at step 1)
+```
+
+## Deletions (separate from the refactor, do not mix into the same commits)
+
+Safe now: `__pycache__/`, the four `.ipynb_checkpoints/` directories.
+
+Candidates, each needing a yes/no:
+
+- `legacy/depr_NWCSAF.ipynb` — 23 MB of stored output, 17 unlabelled cells. **But `CLAUDE.md`
+  cites it as the derivation of the conservative regrid.** Move that derivation into
+  `docs/data_treatment.md` first, then strip or delete.
+- `legacy/NWCSAF_ICON.ipynb` (3.3 MB), `legacy/SatICONKENDA.ipynb` — earlier versions of the same.
+- `legacy/CLCT_spindown_decomposition_20260817.ipynb` — dated snapshot of a live notebook.
+- `legacy/HPBL_801_802.ipynb` — 907 kB, 114 lines, no markdown; subsumed by `legacy/CLCT_HPBL.ipynb`.
+- `legacy/test_ekg_regrid.ipynb`, `legacy/depr_Inv_from_soundings.ipynb` — conclusions recorded elsewhere.
+- `CLCT_tau_seasonal.ipynb` — superseded by `_tau_conditions` on its own argument; keep only if
+  the "tau barely buys J" figure is still wanted.
+
+Running `nbstripout` across the tree would cut notebook bytes by roughly 90% (the 5.5 MB, 2.0 MB
+and 1.2 MB files are almost entirely stored output).
+
+## Session protocol
+
+Per step: propose the change and show the diff → Julien approves → run the verify → report any
+number that moved → commit with the drift decision in the message. Each step is its own commit
+on `refactor/scripts-package`, individually revertable. If a verify comes back dirty, stop and
+classify before continuing.
+
+Baseline: tag `refactor-baseline` on `fa3ff23`, branch `refactor/scripts-package`.
+
+## Decisions log
+
+One entry per resolved drift. `PROPOSED` means awaiting Julien; `AGREED` means merged.
+
+| # | function / item | variants | resolution | numeric impact | status |
+|---|---|---|---|---|---|
+| 1 | `version_dir` (movero) | hardcoded `FG-det_ch` vs discovered `MODEL_STEM` | adopt discovered | none — `MODEL_STEM` resolves to `FG-det_ch` for these runs | PROPOSED |
+| 2 | `check_sample_sizes` (movero) | verbose print + `return n` vs compact print | adopt compact; return value is unused at both call sites | none — print formatting only | PROPOSED |
+| 3 | `movero_score_deviation_tables_801_ref.ipynb` | whole notebook | delete; the auto-discovering notebook is a strict superset. `PARAMS_WANTED` is character-identical to the old hardcoded `PARAMS`, and `discover()` filters it to what is on disk. Reproduce by setting `WD` to `2025_kenda_801_802_803_804_805` | none expected — to be confirmed against the existing `figures/movero_deviation_{ch,sp}.csv` | PROPOSED |
+| 4 | `field_compare_frames` RNG seed | `hash((stage, field))` is salted per process by `PYTHONHASHSEED` | replace with a stable digest | the notebook currently cannot reproduce its own output; after the fix it can | PROPOSED |
