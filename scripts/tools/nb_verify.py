@@ -60,16 +60,21 @@ def _store(_name, _v):
     _out[_name] = _a
 
 
+def _walk(_name, _v, _depth=0):
+    """Dicts nest: means[(stage, field, time)][experiment] -> float. Flatten all the way."""
+    if isinstance(_v, dict) and _depth < 4:
+        for _k, _vv in _v.items():
+            _key = "|".join(map(str, _k if isinstance(_k, tuple) else (_k,)))
+            _walk(_name + "|" + _key, _vv, _depth + 1)
+    else:
+        _store(_name, _v)
+
+
 for _n in __NAMES__:
     if _n not in dir():
         print("nb_verify: MISSING", _n)
         continue
-    _v = eval(_n)
-    if isinstance(_v, dict):
-        for _k, _vv in _v.items():
-            _store(_n + "|" + "|".join(map(str, _k if isinstance(_k, tuple) else (_k,))), _vv)
-    else:
-        _store(_n, _v)
+    _walk(_n, eval(_n))
 
 _np.savez(r"__OUT__", **_out)
 print("nb_verify: dumped", len(_out), "arrays to", r"__OUT__")
