@@ -55,6 +55,15 @@ Tolerances: exact for counts, shapes, indices, file lists and `SIG` strings; `rt
 deterministic float paths; for bootstrap quantities compare CI *width* to a few percent rather
 than values.
 
+**Relative tolerance is the wrong metric for a bounded quantity that crosses zero.** A
+correlation lives in [-1, 1], and a correlation curve passes through near-zero at the levels
+where the 2 m value carries no information. An absolute difference of 4e-17 at a point where
+the value is 1.8e-06 reads as a relative difference of 2.4e-11 and fails an `rtol=1e-12` gate,
+while being a fraction of an ULP on the scale the number actually lives on. Pass
+`--atol 1e-12` for correlations and similar bounded quantities; keep `rtol` for quantities
+whose magnitude is unbounded (pressures, counts, fluxes). `nb_verify` accepts a value if
+*either* bound is met.
+
 Cache note: the `.npz` caches are keyed by a `SIG` string built from config. Asserting `SIG` is
 unchanged is itself a cheap test, and protects against an accidental invalidation —
 `CLCT_tau_conditions` re-reads ~4.9 TB off `/store` if its cache misses. Point refactored code
@@ -75,6 +84,22 @@ at a *copy* of `regrid_weights_icon_nwcsaf.npz`; six notebooks depend on the ori
 
 Reproductions run so far, for the record. Each is "run the surviving code, compare its numbers
 against the superseded code's outputs".
+
+**Step 3, ensemble correlation** (2026-10-16). All three notebooks verified with
+`scripts/tools/nb_verify.py` on the polytope kernel, windows cut to keep each round trip to
+minutes:
+
+| notebook | arrays | bit-identical | within tolerance | outside |
+|---|---|---|---|---|
+| `FG_ensemble_correlation_TEMP` | 48 | 42 | 6 (<=0.5 ULP) | 0 |
+| `FG_ensemble_correlation_allhours` | 14 | 8 | 6 (<=2.5 ULP) | 0 |
+| `FG_ensemble_correlation` | 268 | 108 | 160 (atol 1e-12) | 0 |
+
+In every case the arrays that differ are exactly those routed through `ensemble_correlation`;
+`SB_DT`, `P_AXIS`, `HOURS`, `LOC_W`, `P_SFC` and the obs/det curves come through bit-identical.
+`LOC_W` being exact confirms `localisation_weight` reproduces the expression the notebooks
+spelled out by hand. The differences are summation-order reassociation from taking means over
+a masked subset.
 
 **Step 2, soundings** (2026-10-16). Both notebooks extracted to flat scripts and run headless
 on the login-node python3, before and after the rewiring, comparing the table each builds:
