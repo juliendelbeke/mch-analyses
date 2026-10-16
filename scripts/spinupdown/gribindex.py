@@ -138,9 +138,37 @@ class Grib:
             entries = [e for e in entries if e[0] in want]
         return self._read(entries)
 
-    def field(self, short_name):
-        """Single-level field -> values."""
-        return self._read(self.index[short_name][:1])[1][0]
+    def columns(self, short_name, levels, cells):
+        """Selected grid cells over selected levels -> (levels, array (n_levels, n_cells)).
+
+        A message holds a whole field, so extra cells cost nothing beyond the indexing: the
+        decode has already happened. This is why four stations are no dearer than one.
+
+        `cells` may be a scalar; the result keeps its cell axis either way, so a single-cell
+        read is `columns(name, levels, cell)[1][:, 0]`.
+        """
+        cells = np.atleast_1d(cells)
+        want = {int(lev) for lev in levels}
+        entries = [e for e in self.index[short_name] if e[0] in want]
+        out = np.empty((len(entries), cells.size))
+        with open(self.path, "rb") as f:
+            for i, (_, offset, length) in enumerate(entries):
+                f.seek(offset)
+                h = eccodes.codes_new_from_message(f.read(length))
+                out[i] = eccodes.codes_get_values(h)[cells]
+                eccodes.codes_release(h)
+        return np.array([e[0] for e in entries]), out
+
+    def field(self, short_name, level=None):
+        """Whole field at one level -> values over all cells.
+
+        `level` selects which message; without it the first indexed level is taken, which for
+        a genuinely single-level field is the only one.
+        """
+        entries = self.index[short_name]
+        if level is not None:
+            entries = [e for e in entries if e[0] == level]
+        return self._read(entries[:1])[1][0]
 
     @property
     def lonlat(self):
