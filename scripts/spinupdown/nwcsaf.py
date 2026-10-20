@@ -79,6 +79,37 @@ def decode_flags(da):
     return out
 
 
+def read_grid(path, domain=None):
+    """The regular lat/lon grid of an NWCSAF export: (lon, lat, dlon, dlat).
+
+    Both the regularity and the uniform spacing are checked rather than assumed, because
+    everything downstream -- the regrid weights, the parallax displacement in cells -- treats
+    the grid as uniform. `dlat` is negative in these files: latitude descends.
+    """
+    import xarray as xr
+
+    with xr.open_dataset(path) as ds:
+        lon2 = np.asarray(ds["longitude"].values)
+        lat2 = np.asarray(ds["latitude"].values)
+    if lon2.ndim == 2:
+        if (np.abs(lon2 - lon2[0, :]).max() > 1e-9
+                or np.abs(lat2 - lat2[:, [0]]).max() > 1e-9):
+            raise ValueError("2-D coordinates are not a regular lat/lon grid")
+        lon, lat = lon2[0, :], lat2[:, 0]
+    else:
+        lon, lat = lon2, lat2
+    dlon = float(np.median(np.diff(lon)))
+    dlat = float(np.median(np.diff(lat)))     # negative: latitude descends
+    if (np.abs(np.diff(lon) - dlon).max() > 1e-9
+            or np.abs(np.diff(lat) - dlat).max() > 1e-9):
+        raise ValueError("grid spacing is not uniform")
+    if domain is not None:
+        jx = np.where((lon >= domain[0]) & (lon <= domain[1]))[0]
+        iy = np.where((lat >= domain[2]) & (lat <= domain[3]))[0]
+        lon, lat = lon[jx], lat[iy]
+    return lon, lat, dlon, dlat
+
+
 def read_nwcsaf(path, domain=None):
     """Cloud mask plus everything needed to correct and screen it.
 

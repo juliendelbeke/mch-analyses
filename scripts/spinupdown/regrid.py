@@ -129,3 +129,28 @@ def remap(values, sub, ti, ci, w, coverage, shape, min_coverage):
     good = (coverage.ravel() >= min_coverage) & (den > 0)
     out[good] = num[good] / den[good]
     return out.reshape(shape)
+
+
+def block_mean(a, k, min_frac=0.5):
+    """Non-overlapping k x k block average, NaN where too few fine cells are valid.
+
+    Used to compare model and satellite at a coarser scale than either grid: averaging many
+    binary satellite pixels turns the mask into a cloud fraction, which can be compared with a
+    continuous CLCT without thresholding either side.
+    """
+    ny, nx = a.shape
+    ny2, nx2 = (ny // k) * k, (nx // k) * k
+    b = np.asarray(a, dtype="float64")[:ny2, :nx2].reshape(ny2 // k, k, nx2 // k, k)
+    v = np.isfinite(b)
+    n = v.sum(axis=(1, 3))
+    s = np.where(v, b, 0.0).sum(axis=(1, 3))
+    out = np.full(n.shape, np.nan)
+    ok = n >= max(1, int(np.ceil(min_frac * k * k)))
+    out[ok] = s[ok] / n[ok]
+    return out
+
+
+def block_coord(c, k):
+    """The coordinate axis that goes with `block_mean`: centre of each k-cell block."""
+    n = (c.size // k) * k
+    return c[:n].reshape(-1, k).mean(axis=1)

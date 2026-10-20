@@ -124,6 +124,18 @@ at a *copy* of `regrid_weights_icon_nwcsaf.npz`; six notebooks depend on the ori
 Reproductions run so far, for the record. Each is "run the surviving code, compare its numbers
 against the superseded code's outputs".
 
+**Step 6, shared series helpers** (2026-10-20). Only the provably identical helpers were
+extracted; `CLCT_contingency_frames` and `CLCT_continuous_comparison` have diverged in *method*
+and were left that way (decision 17). The four moved functions were checked numerically against
+the notebook copies -- the movero table (144 x 76) compares equal, `read_grid` agrees with and
+without a domain box, `block_mean` and `block_coord` agree on a 341x482 field with 20% NaN --
+and `CLCT_contingency_frames` then reproduced bit-identically end to end.
+
+There is a limit to the wrapper pattern, found here: `load_clct`, `observed_fraction`,
+`draw_sat_bias` and `draw_movero_bias` are identical across the two notebooks but each depends
+on 6-10 notebook globals, several of them functions. Wrapping them would mean a binding as long
+as the function itself, which buys nothing. They are left duplicated on purpose.
+
 **Step 5, NWCSAF / CLCT** (2026-10-20). Seven notebooks. Two verification routes were used,
 because several of these notebooks have no numeric aggregate that can be dumped -- `SER` carries
 a string flag column -- and because their caches are keyed by `SIG`, which is identical between
@@ -326,4 +338,6 @@ One entry per resolved drift. `PROPOSED` means awaiting Julien; `AGREED` means m
 | 14 | `CT_SEMITRANSP` | `(10,11,12,13,14)` in `CLCT_contingency_frames` vs `(11,12,13,14,15)` in `CLCT_continuous_comparison` and `CLCT_threshold_corrected` | **`(11,12,13,14,15)`.** Confirmed against the product's own `flag_meanings`: classes 11-15 are exactly those named `High_semitransparent_*`, 10 is `Fractional_clouds`. `CLCT_contingency_frames` was wrong | **measured over 36 scenes**: `ct_semitransp` falls from a mean of 0.328 to 0.230. Class 10 is 9.8% of cloudy pixels and is the whole shift; class 15 occurs in 0.00%. At `CLCT_contingency_frames`' own `CIRRUS_FRAC = 0.35` the CIRRUS flag fires on **7 scenes instead of 14 — 7 of 36 hours reclassify (19%)**. Frames from that notebook change | AGREED |
 | 15 | `decode_flags` NaN handling | **none — there was no drift.** All five notebook copies zero non-finite values before the int64 cast | no change. The unguarded form was introduced *by this refactor* when the module was written from a partial reading of the diff, and reverted once the `invalid value encountered in cast` warning exposed it | **CORRECTED** — see the note below |
 | 16 | `read_nwcsaf` `domain` argument | `CLCT_contingency_frames`' copy accepts `domain` and never uses it, always reading the full grid | take `CLCT_threshold_corrected`'s, which honours it, along with its extra `qual`/`stat`/timestamps | none in practice — `CLCT_contingency_frames` passes `DOMAIN = None`, so it never exercised the ignored path | AGREED |
+| 17 | `trust_flag` (`contingency` vs `continuous`) | `continuous_comparison`'s STRATUS test uses `f_dark_px` and `ct_low` — NWCSAF's own low-cloud classification; `contingency_frames`' uses `obs_mean` and `alti_mean`, i.e. how *much* cloud there was | **left diverged, deliberately.** The newer form avoids contaminating the flag with the quantity it is meant to validate against, but adopting it would change `contingency_frames`' STRATUS flags on top of the CIRRUS change from decision 14 | none — neither notebook touched | **OPEN** — revisit if the two notebooks are ever merged |
+| 18 | `contingency` / `continuous` shared helpers | 8 functions identical, 6 genuinely diverged | extract only the identical ones: `read_movero_time_scores` (→`movero.py`), `read_grid` (→`nwcsaf.py`), `block_mean`/`block_coord` (→`regrid.py`). `load_clct`, `observed_fraction`, `draw_sat_bias` and `draw_movero_bias` are identical too but stay put: each needs 6-10 notebook globals, so a wrapper would be as long as the function | **none, verified** numerically against the notebook copies, plus `CLCT_contingency_frames` bit-identical end to end | AGREED |
 | 4 | `field_compare_frames` RNG seed | `hash((stage, field))` is salted per process by `PYTHONHASHSEED` | replaced with `zlib.crc32`, commit `ca43011`..`HEAD` | the notebook could not reproduce its own output before; now it can. Subsample draws change once, on the next run, and the panel colour limits with them — the underlying fields do not | AGREED |
