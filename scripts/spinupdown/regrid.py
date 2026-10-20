@@ -19,6 +19,34 @@ notebooks. Point refactored code at a copy before changing anything here.
 
 import numpy as np
 import shapely
+import xarray as xr
+
+
+def read_icon_cells(grid_file, n_expected, lon_c, lat_c, tol=1e-3, verbose=False):
+    """ICON triangle vertices in degrees, validated against the field they will regrid.
+
+    Two things are checked rather than trusted. The `*_vertices` variables carry no units
+    attribute in these grid files, so radians are detected by magnitude. And the mean of each
+    triangle's three vertices must land on that cell's centre, which catches both a wrong
+    conversion and a vertex-to-cell mispairing.
+    """
+    with xr.open_dataset(grid_file) as g:
+        vlon = np.asarray(g["clon_vertices"].values, dtype="float64")
+        vlat = np.asarray(g["clat_vertices"].values, dtype="float64")
+
+    if vlon.shape[0] != n_expected:
+        raise ValueError(f"grid file has {vlon.shape[0]} cells, field has {n_expected}")
+
+    if np.abs(vlat).max() <= np.pi + 1e-6:
+        vlon, vlat = np.rad2deg(vlon), np.rad2deg(vlat)
+
+    dv = max(np.abs(vlon.mean(axis=1) - lon_c).max(),
+             np.abs(vlat.mean(axis=1) - lat_c).max())
+    if verbose:
+        print(f"vertex mean vs cell centre: max {dv:.2e} deg")
+    if dv > tol:
+        raise ValueError("vertices do not match the field's cell centres")
+    return vlon, vlat
 
 
 def triangle_polygons(vlon, vlat, sub):
