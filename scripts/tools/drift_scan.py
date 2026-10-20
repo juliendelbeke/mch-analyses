@@ -152,7 +152,10 @@ def main():
     total = sum(e[0] for e in drifted) + sum(e[0] for e in identical)
     print(f"\n{len(drifted)} functions with drift, {len(identical)} identical, "
           f"{total} duplicate definitions in total")
-    print("Target: both counts fall to zero as helpers move into scripts/spinupdown/.")
+    print("Not all of these are targets. Roughly half are the one-line wrappers each notebook")
+    print("keeps to bind its own config to a shared function -- they are identical across")
+    print("notebooks by design. See decision 20 in docs/refactor_plan.md for what is left")
+    print("duplicated on purpose and why.")
 
 
 if __name__ == "__main__":
