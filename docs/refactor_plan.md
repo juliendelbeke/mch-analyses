@@ -45,7 +45,10 @@ a shared module is what makes that impossible in future.
 - One place per concept: `scripts/spinupdown/` holds the shared helpers, notebooks import them.
 - Experiments, dates, fields and domains become parameters rather than forked notebooks, so
   `_801_802` / `_801_805` / `_809` variants collapse.
-- `scripts/tools/drift_scan.py` reports zero when the work is done.
+- `scripts/tools/drift_scan.py` reports zero **real** duplicated bodies when the work is done.
+  It will not reach zero outright: the config-binding wrappers each notebook keeps -- one line,
+  delegating to the module so call sites stay unchanged -- are themselves identical across
+  notebooks and count as duplicates. After step 5 the split is 27 wrappers to 80 real bodies.
 
 `field_compare_frames.ipynb` is the template to copy: it already takes `EXP_IDS` / `FIELDS` /
 `STAGES` / `DIFF_MODE`, writes to a per-run output folder, and records `run_config.json`
@@ -115,6 +118,26 @@ at a *copy* of `regrid_weights_icon_nwcsaf.npz`; six notebooks depend on the ori
 
 Reproductions run so far, for the record. Each is "run the surviving code, compare its numbers
 against the superseded code's outputs".
+
+**Step 5, NWCSAF / CLCT** (2026-10-20). Seven notebooks. Two verification routes were used,
+because several of these notebooks have no numeric aggregate that can be dumped -- `SER` carries
+a string flag column -- and because their caches are keyed by `SIG`, which is identical between
+the two revisions, so a full-notebook run would have loaded its own cache and compared nothing.
+
+| notebook | route | result |
+|---|---|---|
+| `ICON_to_NWCSAF` | nb_verify, 6 arrays | all bit-identical |
+| `CLCT_binary_verification` | nb_verify, 3 arrays | all bit-identical |
+| `CLCT_threshold_corrected` | nb_verify, 70 arrays incl. every `scan+ct+plx` histogram | all bit-identical |
+| `CLCT_continuous_comparison` | 6 real slots, functions compared directly | `cma`/`ct`/`alti`/flags/corrected mask identical |
+| `CLCT_contingency_frames` | nb_verify (3 arrays) + 6 real slots | identical; `CT_SEMITRANSP` changes by design, see decision 14 |
+| `CLCT_tau_conditions` | 5 real slots from the year archive | flags, corrected mask and `remap` identical |
+| `CLCT_tau_seasonal` | 5 real slots from the year archive | flags, corrected mask and `remap` identical |
+
+`parallax_correct` became `ParallaxGrid.correct`, which is the one structural change in this
+step: the displacement rates depend only on the target grid and the satellite longitude, so
+they belong on an object built once rather than in globals a function reaches into -- which is
+how all five copies worked, and why none of them could be tested.
 
 **Step 4, GRIB index layer and section frames** (2026-10-16). Every notebook in the family
 verified with `nb_verify` on the polytope kernel, frames/figures off so two runs never contend
@@ -215,7 +238,7 @@ Smallest blast radius first, so the workflow is learned on a cheap case.
 | 2 ✅ | soundings | `inversion_finder` + `inversion_timeseries` | small, pure, drift is cosmetic |
 | 3 ✅ | ensemble correlation | `FG_ensemble_correlation` + `_TEMP` + `_allhours` | moderate; `/store` reads, but a cheap station/date subset exists |
 | 4 ✅ | sections and frames | `CLCT_spindown_decomposition`, `clc_section_frames` + `_801_805`, `field_compare_frames` | shared GRIB index layer; `field_compare_frames` is already the target shape |
-| 5 ⟵ next | NWCSAF / CLCT | `CLCT_binary_verification`, `_threshold_corrected`, `_continuous_comparison`, `_contingency_frames`, `_tau_seasonal`, `_tau_conditions`, `ICON_to_NWCSAF` | last by a wide margin: most copies, worst drift, the `parallax_correct` fix, the `CT_SEMITRANSP` discrepancy, and the expensive cache |
+| 5 ✅ | NWCSAF / CLCT | `CLCT_binary_verification`, `_threshold_corrected`, `_continuous_comparison`, `_contingency_frames`, `_tau_seasonal`, `_tau_conditions`, `ICON_to_NWCSAF` | last by a wide margin: most copies, worst drift, the `parallax_correct` fix, the `CT_SEMITRANSP` discrepancy, and the expensive cache |
 
 Target module layout:
 
