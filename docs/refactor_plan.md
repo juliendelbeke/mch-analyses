@@ -21,10 +21,21 @@ Two separate problems come out of that:
 
 1. **Maintenance.** Changing how a cloud mask is parallax-corrected means editing five
    notebooks, and in practice that has not happened.
-2. **Silent divergence.** The copies no longer agree. `parallax_correct` in
-   `CLCT_continuous_comparison` carries a fix its sibling in `CLCT_threshold_corrected` does
-   not, documented in its own comment and measured at 0.03% of cells. Nothing flagged this;
-   it was found by diffing the copies.
+2. **Silent divergence.** The copies no longer agree, and the differences are not all
+   cosmetic. `CT_SEMITRANSP` is `(10, 11, 12, 13, 14)` in `CLCT_contingency_frames` but
+   `(11, 12, 13, 14, 15)` in `CLCT_continuous_comparison` and `CLCT_threshold_corrected` --
+   a different set of NWCSAF cloud types screened, in notebooks that are read side by side.
+   The three `Grib` classes had grown incompatible method signatures. `ensemble_correlation`
+   had a form that mis-normalises under partial coverage. And `nearest_cell` takes its
+   arguments in the opposite order from the plural `nearest_cells` beside it.
+
+   *Correction, for anyone who read an earlier draft of this file:* it previously claimed
+   `parallax_correct` in `CLCT_continuous_comparison` carried a fix that
+   `CLCT_threshold_corrected` lacked. That was a misreading of the diff direction. All five
+   copies carry the corrected `out[(n_lost > 0) & (n_cloud == 0)] = np.nan`; the comment
+   explaining it lives in `CLCT_threshold_corrected`, which is the notebook that was said to
+   be missing it. The same claim appears in commit `ca43011`'s message, which cannot be
+   edited.
 
 Problem 2 is the reason this is worth doing. The copies are *already* diverging silently, and
 a shared module is what makes that impossible in future.
@@ -79,8 +90,11 @@ at a *copy* of `regrid_weights_icon_nwcsaf.npz`; six notebooks depend on the ori
   Then resolve drift, verify, commit. Then merge notebooks, verify, commit.
 - **One notebook at a time** when swapping a cell for an import, even within a family.
 - **Every drift resolution gets a line in the decisions log below** before it is merged.
-- **Behavioural decisions are Julien's**, not the refactorer's. Which variant of
-  `parallax_correct` is correct is a question about published results, not about code.
+- **Behavioural decisions are Julien's**, not the refactorer's. Which value of
+  `CT_SEMITRANSP` is correct is a question about published results, not about code.
+- **Verify the claim before building on it.** The `parallax_correct` story in the section
+  above was asserted from a diff read in the wrong direction and then repeated for four
+  steps. Diffs are directional; check which side is `---`.
 - Never point a new run at an existing output directory: `savefig` truncates in place, so a
   hardlink snapshot is no protection. New runs get a new `OUT_DIR` under `$SCRATCH`.
 
