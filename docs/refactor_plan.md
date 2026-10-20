@@ -10,8 +10,12 @@ the state of play is the branch, plus the decisions log at the bottom of this fi
 the result:
 
 ```
-38 functions with drift, 46 identical, 240 duplicate definitions in total
+38 functions with drift, 46 identical, 240 duplicate definitions in total   <- at the baseline
+25 functions with drift, 18 identical, 130 duplicate definitions in total   <- after step 4
 ```
+
+Steps 0-4 are done; what remains is concentrated in the NWCSAF/CLCT family. Run the scanner
+for the current figure rather than trusting these.
 
 Two separate problems come out of that:
 
@@ -85,6 +89,42 @@ at a *copy* of `regrid_weights_icon_nwcsaf.npz`; six notebooks depend on the ori
 Reproductions run so far, for the record. Each is "run the surviving code, compare its numbers
 against the superseded code's outputs".
 
+**Step 4, GRIB index layer and section frames** (2026-10-16). Every notebook in the family
+verified with `nb_verify` on the polytope kernel, frames/figures off so two runs never contend
+for one output folder:
+
+| notebook | arrays | bit-identical | within tolerance | outside |
+|---|---|---|---|---|
+| `field_compare_frames` | 71 | 71 | 0 | 0 |
+| `clc_section_frames` | 94 | 94 | 0 | 0 |
+| `clc_section_frames_801_805` | 84 | 84 | 0 | 0 |
+| `CLCT_spindown_decomposition` | 408 | 400 | 8 | 0 |
+| `FG_ensemble_correlation_allhours` (retrofit) | 14 | 14 | 0 | 0 |
+| `FG_ensemble_correlation` (retrofit) | 268 | 268 | 0 | 0 |
+| `section_frames` vs `clc_section_frames_801_805` | 101 | 101 | 0 | 0 |
+| `section_frames` vs `clc_section_frames` | 91 | 91 | 0 | 0 |
+
+Almost everything here is bit-identical, and that is the expected result: moving where bytes
+are read from changes no arithmetic. Contrast step 3, where 160 of `FG_ensemble_correlation`'s
+268 arrays sat *within tolerance* rather than exactly equal, because that change altered how
+correlations were summed. The only inexact arrays in step 4 are the 8
+`sat_frac|{801,802}|{lff,lff1,iaf,laf}` in the spindown notebook -- the only ones routed
+through `saturation_qv` -- at 5.6e-17 absolute, a quarter of an ULP, from the module's explicit
+`np.asarray(..., float)` letting numpy take a different path through the expression. Far too
+small to flip a cell across the saturation threshold, which would have moved the fraction by
+1/N = 5e-5.
+
+`gribindex` was additionally checked against real data rather than only against itself: on
+`lff2025100401` it reproduces the notebook's own index exactly -- 103 variables, 1241 messages,
+identical levels and byte offsets -- with CLCT, CLCL and HSURF bit-identical over all 1 147 980
+cells, and `profile[:, cells] == columns(cells)` as the invariant tying the two access paths
+together.
+
+Known issue found while verifying, not caused by the refactor: `CLCT_spindown_decomposition`
+raises `IndexError` on a window containing no Payerne launch, because `obs_counts` comes back
+empty and is then indexed two-dimensionally. A verification window for it has to span 00 or
+12 UTC.
+
 **Step 3, ensemble correlation** (2026-10-16). All three notebooks verified with
 `scripts/tools/nb_verify.py` on the polytope kernel, windows cut to keep each round trip to
 minutes:
@@ -143,12 +183,12 @@ Smallest blast radius first, so the workflow is learned on a cheap case.
 
 | # | family | notebooks | why this position |
 |---|---|---|---|
-| 0 | determinism fix | `field_compare_frames` | pre-existing bug, 2 lines, must not be confused with refactor fallout |
-| 1 | movero tables | `movero_score_deviation_tables` + `_801_ref` | reads small `.dat` files, runs in seconds, no `/store`; 10 of 12 shared functions already identical |
-| 2 | soundings | `inversion_finder` + `inversion_timeseries` | small, pure, drift is cosmetic |
-| 3 | ensemble correlation | `FG_ensemble_correlation` + `_TEMP` + `_allhours` | moderate; `/store` reads, but a cheap station/date subset exists |
-| 4 | sections and frames | `CLCT_spindown_decomposition`, `clc_section_frames` + `_801_805`, `field_compare_frames` | shared GRIB index layer; `field_compare_frames` is already the target shape |
-| 5 | NWCSAF / CLCT | `CLCT_binary_verification`, `_threshold_corrected`, `_continuous_comparison`, `_contingency_frames`, `_tau_seasonal`, `_tau_conditions`, `ICON_to_NWCSAF` | last by a wide margin: most copies, worst drift, the `parallax_correct` fix, the `CT_SEMITRANSP` discrepancy, and the expensive cache |
+| 0 ✅ | determinism fix | `field_compare_frames` | pre-existing bug, 2 lines, must not be confused with refactor fallout |
+| 1 ✅ | movero tables | `movero_score_deviation_tables` + `_801_ref` | reads small `.dat` files, runs in seconds, no `/store`; 10 of 12 shared functions already identical |
+| 2 ✅ | soundings | `inversion_finder` + `inversion_timeseries` | small, pure, drift is cosmetic |
+| 3 ✅ | ensemble correlation | `FG_ensemble_correlation` + `_TEMP` + `_allhours` | moderate; `/store` reads, but a cheap station/date subset exists |
+| 4 ✅ | sections and frames | `CLCT_spindown_decomposition`, `clc_section_frames` + `_801_805`, `field_compare_frames` | shared GRIB index layer; `field_compare_frames` is already the target shape |
+| 5 ⟵ next | NWCSAF / CLCT | `CLCT_binary_verification`, `_threshold_corrected`, `_continuous_comparison`, `_contingency_frames`, `_tau_seasonal`, `_tau_conditions`, `ICON_to_NWCSAF` | last by a wide margin: most copies, worst drift, the `parallax_correct` fix, the `CT_SEMITRANSP` discrepancy, and the expensive cache |
 
 Target module layout:
 
@@ -204,4 +244,12 @@ One entry per resolved drift. `PROPOSED` means awaiting Julien; `AGREED` means m
 | 2 | `check_sample_sizes` (movero) | verbose print + `return n` vs compact print | adopt compact; return value is unused at both call sites | none — print formatting only | AGREED |
 | 3 | `movero_score_deviation_tables_801_ref.ipynb` | whole notebook | deleted; the auto-discovering notebook is a strict superset. `PARAMS_WANTED` is character-identical to the old hardcoded `PARAMS`, and `discover()` filters it to what is on disk. Reproduce with `WD = .../2025_kenda_801_802_803_804_805` | **none, verified**: all six CSVs reproduce at `max abs diff = 0`, including the bootstrap significance tables | AGREED |
 | 5 | `find_inversion_layers` | 4 variants over 5 notebooks: DataFrame vs array input, and three different sets of returned keys | unify on the array form returning the union of keys (`mean_gradient` is load-bearing — `inversion_finder` writes `surface_gradient`/`elevated_gradient` from it). Thresholds stay in each notebook and are passed explicitly; `MISSING_VALUE`/`TERMIN_FMT` move into the module as DWH facts | **none, verified**: all four agree on 640 real profiles; both notebooks' tables reproduce byte-identically | AGREED |
+| 6 | GRIB index layer: `build_index`, `load_index`, `file_path`, `grid_lonlat`, `Grib` | 6 copies | consolidated into `spinupdown.gribindex`; `cache_dir` becomes an explicit argument rather than a module global, since the index is keyed by (name, size, mtime) and silently rebuilds if pointed elsewhere | **none, verified**: bit-identical across all six notebooks | AGREED |
+| 7 | `load_index` explicit `os.path.exists` check | present in one copy, absent in another | kept, though redundant — `os.stat` raises the same `FileNotFoundError`. Naming the path is worth a line when a worker fails on one cycle in a hundred | none | AGREED |
+| 8 | great-circle helpers (`destination`, `initial_bearing`, `_unit_xyz`, `nearest_cells`, `transect_points`) | identical ×3 | moved to `spinupdown.geometry` | none | AGREED |
+| 9 | singular `nearest_cell` (FG_ensemble_correlation) | argument order `(lon, lat, lat0, lon0)` — target latitude first — and returns `(index, distance_km)` | **deliberately NOT moved.** A same-named function with the opposite argument order would silently swap lat/lon at that call site and pick the wrong cell | none yet | **DEFERRED** — reconcile when FG's file-reading layer moves |
+| 10 | `Grib` class API | genuinely diverged: `profile()`/`field()` vs FG's `columns(name, levels, cells)` vs `_allhours`' single-cell `column()` | widened to the union — `columns()` added, `field()` gains an optional level, both backwards compatible | **none, verified** against verbatim copies of all three notebook classes | AGREED |
+| 11 | `localisation_weight` in `CLCT_spindown_decomposition` | module form takes pressures and holds `lv` at the observation; this one takes height above station, converts through `SCALE_HEIGHT`, and carries the `LV_AT_EACH_LEVEL` switch | **kept in the notebook**, rebuilt on the module's `gaspari_cohn`/`localisation_lv`. At the configured `False` the two agree, but importing the pressure form would have dropped the switch and with it the alternative curve the markdown discusses | none | AGREED |
+| 12 | RH unit at the section-notebook call sites | module returns a fraction (see decision on `thermo.relative_humidity`); this family labels RH in percent | `100.0 * QV / saturation_qv(...)` stays at the call site, where the unit is visible | none | AGREED |
+| 13 | `clc_section_frames` + `_801_805` | two forks generalised in opposite directions | merged into `section_frames.ipynb`; the `_801_805` copy is a structural superset so it becomes the base. Panel-title styling was *not* a generalisation — it would have restyled the 801/809 frames — so it is now `PANEL_TITLE_KW`/`STATE_PANEL_TITLE_KW` and either look is reproducible from config | **none, verified** against both originals before deleting them (101/101 and 91/91 bit-identical) | AGREED |
 | 4 | `field_compare_frames` RNG seed | `hash((stage, field))` is salted per process by `PYTHONHASHSEED` | replaced with `zlib.crc32`, commit `ca43011`..`HEAD` | the notebook could not reproduce its own output before; now it can. Subsample draws change once, on the next run, and the panel colour limits with them — the underlying fields do not | AGREED |
