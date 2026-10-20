@@ -1,0 +1,103 @@
+"""Conservative regridding from ICON's native triangular mesh onto a regular lat/lon grid.
+
+Every ICON triangle is clipped against every target cell it overlaps and weighted by the exact
+overlap area:
+
+    F(c) = sum_t A(t & c) * F(t) / sum_t A(t & c)
+
+The weights depend only on the two static grids, so `build_weights` runs once and is cached to
+disk, after which `remap` is two `bincount` calls and is reused for every field and timestep.
+
+`check_partition_of_unity` re-validates the weights on every run, cache or not: each interior
+triangle's area must be exactly partitioned among the cells it overlaps. It is restricted to
+triangles fully inside the target grid, because edge triangles legitimately lose area and
+triangles selected only by their bounding box contribute none -- both would pass trivially.
+
+The weights cache at /scratch/mch/<user>/regrid_weights_icon_nwcsaf.npz is shared by several
+notebooks. Point refactored code at a copy before changing anything here.
+"""
+
+import numpy as np
+import shapely
+
+
+def triangle_polygons(vlon, vlat, sub):
+    """Closed shapely polygons for the selected ICON triangles."""
+    rings = np.stack([vlon[sub], vlat[sub]], axis=-1)
+    rings = np.concatenate([rings, rings[:, :1, :]], axis=1)
+    return shapely.polygons(rings)
+
+
+def build_weights(lon, lat, dlon, dlat, vlon, vlat, min_coverage=None, verbose=True):
+    """Overlap area of every ICON triangle with every target cell it touches.
+
+    Returns (sub, ti, ci, w, coverage): the selected triangle indices, the triangle and cell
+    indices of each overlap, its area, and the fraction of each target cell covered.
+
+    `min_coverage` only affects the printed summary; it is `remap` that applies it.
+    """
+    ny, nx = lat.size, lon.size
+    ncell = ny * nx
+    hx, hy = abs(dlon) / 2, abs(dlat) / 2
+
+    # keep only triangles whose bounding box meets the target domain
+    near = ((vlon.max(axis=1) >= lon.min() - hx)
+            & (vlon.min(axis=1) <= lon.max() + hx)
+            & (vlat.max(axis=1) >= lat.min() - hy)
+            & (vlat.min(axis=1) <= lat.max() + hy))
+    sub = np.where(near)[0]
+
+    tri = triangle_polygons(vlon, vlat, sub)
+
+    lon2, lat2 = np.meshgrid(lon, lat)
+    cells = shapely.box((lon2 - hx).ravel(), (lat2 - hy).ravel(),
+                        (lon2 + hx).ravel(), (lat2 + hy).ravel())
+
+    ti, ci = shapely.STRtree(cells).query(tri, predicate="intersects")
+    w = np.empty(ti.size)
+    for k in range(ti.size):
+        w[k] = shapely.area(shapely.intersection(tri[ti[k]], cells[ci[k]]))
+    keep = w > 0
+    ti, ci, w = ti[keep], ci[keep], w[keep]
+
+    coverage = np.bincount(ci, weights=w, minlength=ncell) / (abs(dlon) * abs(dlat))
+    if verbose and min_coverage is not None:
+        print(f"target cells >= {min_coverage} covered: "
+              f"{(coverage >= min_coverage).sum()}/{ncell}")
+    return sub, ti, ci, w, coverage.reshape(ny, nx)
+
+
+def check_partition_of_unity(sub, ti, w, vlon, vlat, lon, lat, dlon, dlat,
+                             tol=1e-9, verbose=True):
+    """Each interior triangle's area must be exactly partitioned among its cells."""
+    hx, hy = abs(dlon) / 2, abs(dlat) / 2
+    want = shapely.area(triangle_polygons(vlon, vlat, sub))
+    got = np.bincount(ti, weights=w, minlength=sub.size)
+    interior = ((vlon[sub].min(axis=1) > lon.min() - hx)
+                & (vlon[sub].max(axis=1) < lon.max() + hx)
+                & (vlat[sub].min(axis=1) > lat.min() - hy)
+                & (vlat[sub].max(axis=1) < lat.max() + hy))
+    err = float(np.abs(got[interior] / want[interior] - 1).max())
+    if verbose:
+        print(f"partition of unity ({int(interior.sum())} interior triangles of {sub.size} "
+              f"selected): max |sum(overlap)/area - 1| = {err:.2e}")
+    if err > tol:
+        raise RuntimeError("regridding weights do not partition triangle area")
+    return err
+
+
+def remap(values, sub, ti, ci, w, coverage, shape, min_coverage):
+    """Conservative average of a native ICON field onto the target grid.
+
+    Target cells covered by less than `min_coverage` of ICON, or reached by no finite value,
+    come back NaN rather than as a partial average over whatever happened to be there.
+    """
+    v = np.asarray(values, dtype="float64").ravel()[sub]
+    ok = np.isfinite(v[ti])
+    ncell = shape[0] * shape[1]
+    num = np.bincount(ci[ok], weights=w[ok] * v[ti][ok], minlength=ncell)
+    den = np.bincount(ci[ok], weights=w[ok], minlength=ncell)
+    out = np.full(ncell, np.nan)
+    good = (coverage.ravel() >= min_coverage) & (den > 0)
+    out[good] = num[good] / den[good]
+    return out.reshape(shape)
