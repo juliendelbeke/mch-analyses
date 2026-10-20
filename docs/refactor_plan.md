@@ -124,6 +124,21 @@ at a *copy* of `regrid_weights_icon_nwcsaf.npz`; six notebooks depend on the ori
 Reproductions run so far, for the record. Each is "run the surviving code, compare its numbers
 against the superseded code's outputs".
 
+**Step 7, leftovers** (2026-10-20). Five functions extracted across eight notebooks; the rest
+left duplicated on purpose (decision 20). Verified: `read_target` identical with and without a
+domain box on two scenes, `fit_tau` identical across 9 seed/mask combinations including the
+small-sample NaN path, `read_single_field` bitwise identical to the old `read_clct` on four
+real GRIB files, and `ICON_to_NWCSAF` bit-identical end to end.
+
+Where this stops. After step 7 the scanner reads 99 duplicate definitions: roughly 50 are the
+config-binding wrappers the pattern deliberately creates, and the rest are bodies that are
+identical but too entangled with notebook state to move -- the figure builders needing `SER`,
+`EXPS` and the y-limits, the readers needing three other notebook functions. Extracting those
+means either passing eight arguments at every call site or moving the notebook's state into the
+module, and neither is an improvement. The duplication that mattered -- the regrid, the
+parallax correction, the GRIB index, the inversion definition, the ensemble statistics -- is
+gone.
+
 **Step 6, shared series helpers** (2026-10-20). Only the provably identical helpers were
 extracted; `CLCT_contingency_frames` and `CLCT_continuous_comparison` have diverged in *method*
 and were left that way (decision 17). The four moved functions were checked numerically against
@@ -246,6 +261,9 @@ a code path that no longer exists; safe to delete with the rest of the stale fig
 
 ## Order of work
 
+Steps 0-7 are complete. What remains duplicated is listed in decision 20 and is there on
+purpose.
+
 Smallest blast radius first, so the workflow is learned on a cheap case.
 
 | # | family | notebooks | why this position |
@@ -340,4 +358,6 @@ One entry per resolved drift. `PROPOSED` means awaiting Julien; `AGREED` means m
 | 16 | `read_nwcsaf` `domain` argument | `CLCT_contingency_frames`' copy accepts `domain` and never uses it, always reading the full grid | take `CLCT_threshold_corrected`'s, which honours it, along with its extra `qual`/`stat`/timestamps | none in practice — `CLCT_contingency_frames` passes `DOMAIN = None`, so it never exercised the ignored path | AGREED |
 | 17 | `trust_flag` (`contingency` vs `continuous`) | `continuous_comparison`'s STRATUS test uses `f_dark_px` and `ct_low` — NWCSAF's own low-cloud classification; `contingency_frames`' uses `obs_mean` and `alti_mean`, i.e. how *much* cloud there was | **left diverged, deliberately.** The newer form avoids contaminating the flag with the quantity it is meant to validate against, but adopting it would change `contingency_frames`' STRATUS flags on top of the CIRRUS change from decision 14 | none — neither notebook touched | **OPEN** — revisit if the two notebooks are ever merged |
 | 18 | `contingency` / `continuous` shared helpers | 8 functions identical, 6 genuinely diverged | extract only the identical ones: `read_movero_time_scores` (→`movero.py`), `read_grid` (→`nwcsaf.py`), `block_mean`/`block_coord` (→`regrid.py`). `load_clct`, `observed_fraction`, `draw_sat_bias` and `draw_movero_bias` are identical too but stay put: each needs 6-10 notebook globals, so a wrapper would be as long as the function | **none, verified** numerically against the notebook copies, plus `CLCT_contingency_frames` bit-identical end to end | AGREED |
+| 19 | the leftovers | 58 real duplicated bodies remained after step 6 | extracted the five that are cleanly separable: `chars` (0 globals) → `feedback.py`, `read_target` (0) → `nwcsaf.py`, `finish` (3 config scalars) → `plotting.py`, `fit_tau` (5 scalars) → a new `verification.py`, `read_clct` → `gribindex.read_single_field`. `finish` had two variants -- the FG trio only show, the spindown one also saves -- and the module's `save`/`show` arguments cover both | **none, verified**: `read_target` identical with and without a domain box, `fit_tau` identical across 9 cases including the small-sample NaN path, `read_single_field` bitwise identical to `read_clct` on 4 real GRIB files, `ICON_to_NWCSAF` bit-identical end to end | AGREED |
+| 20 | the rest of the leftovers | `draw_bias_panel` ×3, `read_obs` ×2, `member_profile` ×2, `clc_field` ×2, `draw_frame` ×3, `hour_stats` ×2 and the 2-3 line path builders (`icon_file` ×4, `frame_path` ×3, `kenda_file`, `member_path`, `det_path`) | **left duplicated, deliberately.** Each of the large ones needs 7-9 notebook globals, several of them functions, so the wrapper would be as long as the body. The path builders are 2-3 lines of notebook-specific template where a module plus a wrapper costs more than it saves | none — nothing touched | AGREED |
 | 4 | `field_compare_frames` RNG seed | `hash((stage, field))` is salted per process by `PYTHONHASHSEED` | replaced with `zlib.crc32`, commit `ca43011`..`HEAD` | the notebook could not reproduce its own output before; now it can. Subsample draws change once, on the next run, and the panel colour limits with them — the underlying fields do not | AGREED |

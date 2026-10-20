@@ -258,3 +258,22 @@ class ParallaxGrid:
             changed=float(np.nanmean((out != cma)[valid_before & valid_after])),
         )
         return out, diag
+
+
+def read_target(path, domain=None):
+    """`read_grid` plus the cloud mask itself: (lon, lat, dlon, dlat, cma).
+
+    The prototype form, used where the mask is wanted alongside the grid in one read.
+    """
+    import xarray as xr
+
+    with xr.open_dataset(path) as ds:
+        cma = np.asarray(ds["cma"].squeeze().values, dtype="float64")
+    cma[cma == 255] = np.nan
+    lon, lat, dlon, dlat = read_grid(path)
+    if domain is not None:
+        jx = np.where((lon >= domain[0]) & (lon <= domain[1]))[0]
+        iy = np.where((lat >= domain[2]) & (lat <= domain[3]))[0]
+        lon, lat = lon[jx], lat[iy]
+        cma = cma[np.ix_(iy, jx)]
+    return lon, lat, dlon, dlat, cma

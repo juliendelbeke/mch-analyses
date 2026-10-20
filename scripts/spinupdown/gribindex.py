@@ -173,3 +173,35 @@ class Grib:
     @property
     def lonlat(self):
         return grid_lonlat(self.path, self.cache_dir)
+
+
+def read_single_field(path, short_name, n_expected=None):
+    """One GRIB message by shortName, as float64 with missing values as NaN.
+
+    Searching by shortName rather than by message index is deliberate: the index is not stable
+    across a year of files -- CLCT sits at 1381 of 1419 in January and 1375 of 1417 in July --
+    so a hardcoded offset would be a silent seasonal corruption. More than one matching
+    message, or none, is an error rather than a quietly taken first hit.
+
+    Verified bitwise identical to earthkit's to_xarray path.
+    """
+    import eccodes
+
+    found = None
+    with open(path, "rb") as f:
+        while True:
+            gid = eccodes.codes_grib_new_from_file(f)
+            if gid is None:
+                break
+            if eccodes.codes_get(gid, "shortName") == short_name:
+                if found is not None:
+                    eccodes.codes_release(gid)
+                    raise RuntimeError(f"more than one {short_name} message in {path}")
+                eccodes.codes_set(gid, "missingValue", np.nan)
+                found = eccodes.codes_get_values(gid).astype("float64")
+            eccodes.codes_release(gid)
+    if found is None:
+        raise RuntimeError(f"no {short_name} message in {path}")
+    if n_expected is not None and found.size != n_expected:
+        raise RuntimeError(f"{path}: {found.size} values, expected {n_expected}")
+    return found
