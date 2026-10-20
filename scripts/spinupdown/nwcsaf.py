@@ -60,7 +60,14 @@ def decode_flags(da):
     fallback is kept because it is what the notebooks did, and nothing calls it on an
     enumerated variable.
     """
-    ai = np.asarray(da.values).astype("int64")
+    # Non-finite values are zeroed before the cast. ctth_quality is about half NaN in these
+    # exports, and casting NaN to int64 is undefined -- numpy happens to give INT64_MIN, whose
+    # only set bit is the sign bit, so `& mask` is 0 for every mask in these files and the
+    # decoded layers come out the same either way. Measured: 0 pixels differ. The guard is
+    # kept because it makes that a fact rather than a coincidence, and silences the
+    # "invalid value encountered in cast" warning.
+    a = np.asarray(da.values)
+    ai = np.where(np.isfinite(a), a, 0).astype("int64")
     meanings = da.attrs["flag_meanings"].split()
     values = np.asarray(da.attrs["flag_values"]).astype("int64")
     masks = np.asarray(da.attrs.get("flag_mask",
@@ -70,6 +77,47 @@ def decode_flags(da):
         seen[m] = seen.get(m, 0) + 1
         out[m if seen[m] == 1 else f"{m}__{seen[m]}"] = (ai & int(mk)) == int(v)
     return out
+
+
+def read_nwcsaf(path, domain=None):
+    """Cloud mask plus everything needed to correct and screen it.
+
+    `domain` is [lonW, lonE, latS, latN]; None reads the whole grid. One of the notebook
+    copies accepted this argument and then ignored it, always reading the full grid. That was
+    harmless there only because it passed None; honouring it is the behaviour of the other
+    copy and the one the name implies.
+    """
+    import xarray as xr
+
+    with xr.open_dataset(path) as ds:
+        if domain is not None:
+            lo1 = np.asarray(ds["longitude"].values)
+            la1 = np.asarray(ds["latitude"].values)
+            lo1 = lo1[0, :] if lo1.ndim == 2 else lo1
+            la1 = la1[:, 0] if la1.ndim == 2 else la1
+            jx = np.where((lo1 >= domain[0]) & (lo1 <= domain[1]))[0]
+            iy = np.where((la1 >= domain[2]) & (la1 <= domain[3]))[0]
+            sl = np.ix_(iy, jx)
+        else:
+            sl = (slice(None), slice(None))
+
+        cma = np.asarray(ds["cma"].squeeze().values, dtype="float64")[sl]
+        cma[cma == 255] = np.nan                       # no-op in these exports; kept defensively
+        ct = np.asarray(ds["ct"].squeeze().values, dtype="float64")[sl]
+        alti = np.asarray(ds["ctth_alti"].squeeze().values, dtype="float64")[sl]
+        lo, hi = ds["ctth_alti"].attrs.get("valid_range", (-2000.0, 25000.0))
+        alti[(alti < lo) | (alti > hi)] = np.nan
+
+        qual = {k: v[sl] for k, v in decode_flags(ds["ctth_quality"]).items()}
+        cond = {k: v[sl] for k, v in decode_flags(ds["ctth_conditions"]).items()}
+        meth = {k: v[sl] for k, v in decode_flags(ds["ctth_method"]).items()}
+        stat = {k: v[sl] for k, v in decode_flags(ds["ctth_status_flag"]).items()}
+
+        t0 = str(ds["cma"].attrs.get("start_time", ""))
+        t1 = str(ds["cma"].attrs.get("end_time", ""))
+
+    return dict(cma=cma, ct=ct, alti=alti, qual=qual, cond=cond, meth=meth,
+                stat=stat, start_time=t0, end_time=t1)
 
 
 def geos_y_angle(lat_deg, lon_deg, sat_lon=0.0):

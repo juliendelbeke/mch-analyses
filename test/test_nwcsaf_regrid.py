@@ -257,6 +257,19 @@ def test_decode_flags_on_a_real_bitmask():
     print("  decode_flags on a real bitmask: combined flags decode correctly")
 
 
+def test_decode_flags_handles_non_finite_without_warning():
+    """ctth_quality is ~half NaN; the cast must be defined, not undefined-but-lucky."""
+    import warnings
+    ai = np.array([[1.0, np.nan], [2.0, np.nan]])
+    da = _DA(ai, {"flag_meanings": "a b", "flag_values": [1, 2], "flag_mask": [1, 2]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        out = decode_flags(da)                 # must not raise "invalid value in cast"
+    assert out["a"].sum() == 1 and out["b"].sum() == 1
+    assert not out["a"][0, 1] and not out["b"][0, 1], "NaN pixels belong to no layer"
+    print("  non-finite input decodes without warning; NaN joins no layer")
+
+
 def test_decode_flags_disambiguates_repeated_meanings():
     dup = _DA(np.array([1, 2]), {"flag_meanings": "x x",
                                  "flag_values": [1, 2], "flag_mask": [1, 2]})
