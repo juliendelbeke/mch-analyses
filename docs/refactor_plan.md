@@ -97,6 +97,19 @@ at a *copy* of `regrid_weights_icon_nwcsaf.npz`; six notebooks depend on the ori
   steps. Diffs are directional; check which side is `---`.
 - Never point a new run at an existing output directory: `savefig` truncates in place, so a
   hardlink snapshot is no protection. New runs get a new `OUT_DIR` under `$SCRATCH`.
+- **The same applies to result caches, and they bite twice.** A verification run of
+  `CLCT_continuous_comparison` overwrote `clct_continuous_series.npz` with its 36-hour subset.
+  Recoverable, because the stored `SIG` records the narrowed settings and the next real run
+  rebuilds -- but it costs that rebuild. Worse, these caches are keyed by `SIG`, which is
+  identical between HEAD and the working tree: **the second run reads the first run's cache and
+  computes nothing**, so the comparison passes without having compared anything. Override the
+  cache path, or set it to `None`, in any `nb_verify` run. Affected: `SERIES_CACHE`
+  (`CLCT_continuous_comparison`, `CLCT_contingency_frames`), `HIST_CACHE`
+  (`CLCT_threshold_corrected`, `CLCT_tau_conditions`), `FIELD_CACHE` (`CLCT_tau_seasonal`).
+- **When a notebook offers no numeric aggregate to compare** -- `CLCT_continuous_comparison`'s
+  `SER` carries a string column, so it cannot be dumped -- verify the changed surface directly
+  instead: run the old and new functions side by side on real scenes. That is stronger evidence
+  than a downstream array anyway, because it isolates what actually changed.
 
 ## Verification record
 
